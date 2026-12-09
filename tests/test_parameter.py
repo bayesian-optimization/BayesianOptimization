@@ -271,3 +271,58 @@ def test_combined_wrapped_kernel_fit():
     gp = GaussianProcessRegressor(kernel=kernel, alpha=1e-6, n_restarts_optimizer=5)
 
     gp.fit(space.params, space.target)
+
+
+@pytest.mark.parametrize(
+    "bounds", [(5.0, -5.0), (float("nan"), 5.0), (-5.0, float("inf")), (float("-inf"), 5.0)]
+)
+def test_float_parameter_rejects_invalid_bounds(bounds):
+    with pytest.raises(ValueError, match="parameter 'x'"):
+        FloatParameter("x", bounds)
+
+
+@pytest.mark.parametrize("bounds", [(5, -5), (float("nan"), 5), (-5, float("inf"))])
+def test_int_parameter_rejects_invalid_bounds(bounds):
+    with pytest.raises(ValueError, match="parameter 'x'"):
+        IntParameter("x", bounds)
+
+
+def test_inverted_pbounds_rejected_before_evaluating_objective():
+    calls = []
+
+    def target_func(x):
+        calls.append(x)
+        return -(x**2)
+
+    with pytest.raises(ValueError, match="parameter 'x'"):
+        BayesianOptimization(target_func, {"x": (5, -5)}, verbose=0)
+    assert calls == []
+
+
+def test_equal_bounds_are_allowed():
+    assert FloatParameter("x", (1.0, 1.0)).bounds.tolist() == [1.0, 1.0]
+    assert IntParameter("x", (1, 1)).bounds.tolist() == [1, 1]
+
+
+@pytest.mark.parametrize("bounds", [(1.0,), (1.0, 2.0, 3.0)])
+def test_float_parameter_rejects_bounds_that_are_not_a_pair(bounds):
+    with pytest.raises(ValueError, match="must be a \\(lower, upper\\) pair"):
+        FloatParameter("x", bounds)
+
+
+@pytest.mark.parametrize("bounds", [(1,), (1, 2, 3)])
+def test_int_parameter_rejects_bounds_that_are_not_a_pair(bounds):
+    with pytest.raises(ValueError, match="must be a \\(lower, upper\\) pair"):
+        IntParameter("x", bounds)
+
+
+@pytest.mark.parametrize("bounds", [("bad",), ("bad", "worse"), (0.0, "bad")])
+def test_float_parameter_rejects_non_numeric_bounds(bounds):
+    with pytest.raises(ValueError, match="parameter 'x'"):
+        FloatParameter("x", bounds)
+
+
+@pytest.mark.parametrize("bounds", [("a", "b"), (0, "b")])
+def test_int_parameter_rejects_non_numeric_bounds(bounds):
+    with pytest.raises(ValueError, match="parameter 'x'"):
+        IntParameter("x", bounds)
