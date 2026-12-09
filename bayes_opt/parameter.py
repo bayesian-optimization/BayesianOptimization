@@ -54,7 +54,12 @@ def _validate_bounds(name: str, bounds: NDArray[Any]) -> None:
         msg = f"Bounds of parameter {name!r} must be a (lower, upper) pair, got {bounds}."
         raise ValueError(msg)
     lower, upper = bounds
-    if not (np.isfinite(lower) and np.isfinite(upper)):
+    try:
+        finite = np.isfinite(lower) and np.isfinite(upper)
+    except TypeError:
+        msg = f"Bounds of parameter {name!r} must be numbers, got ({lower}, {upper})."
+        raise ValueError(msg) from None
+    if not finite:
         msg = f"Bounds of parameter {name!r} must be finite, got ({lower}, {upper})."
         raise ValueError(msg)
     if lower > upper:
@@ -185,7 +190,11 @@ class FloatParameter(BayesParameter):
     """
 
     def __init__(self, name: str, bounds: tuple[float, float]) -> None:
-        bounds_array = np.array(bounds, dtype=float)
+        try:
+            bounds_array = np.array(bounds, dtype=float)
+        except (TypeError, ValueError, OverflowError):
+            msg = f"Bounds of parameter {name!r} must be a (lower, upper) pair of numbers, got {bounds!r}."
+            raise ValueError(msg) from None
         _validate_bounds(name, bounds_array)
         super().__init__(name, bounds_array)
 

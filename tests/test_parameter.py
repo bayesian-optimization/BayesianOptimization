@@ -314,3 +314,15 @@ def test_float_parameter_rejects_bounds_that_are_not_a_pair(bounds):
 def test_int_parameter_rejects_bounds_that_are_not_a_pair(bounds):
     with pytest.raises(ValueError, match="must be a \\(lower, upper\\) pair"):
         IntParameter("x", bounds)
+
+
+@pytest.mark.parametrize("bounds", [("bad",), ("bad", "worse"), (0.0, "bad")])
+def test_float_parameter_rejects_non_numeric_bounds(bounds):
+    with pytest.raises(ValueError, match="parameter 'x'"):
+        FloatParameter("x", bounds)
+
+
+@pytest.mark.parametrize("bounds", [("a", "b"), (0, "b")])
+def test_int_parameter_rejects_non_numeric_bounds(bounds):
+    with pytest.raises(ValueError, match="parameter 'x'"):
+        IntParameter("x", bounds)
