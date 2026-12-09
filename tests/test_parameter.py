@@ -302,3 +302,15 @@ def test_inverted_pbounds_rejected_before_evaluating_objective():
 def test_equal_bounds_are_allowed():
     assert FloatParameter("x", (1.0, 1.0)).bounds.tolist() == [1.0, 1.0]
     assert IntParameter("x", (1, 1)).bounds.tolist() == [1, 1]
+
+
+@pytest.mark.parametrize("bounds", [(1.0,), (1.0, 2.0, 3.0)])
+def test_float_parameter_rejects_bounds_that_are_not_a_pair(bounds):
+    with pytest.raises(ValueError, match="must be a \\(lower, upper\\) pair"):
+        FloatParameter("x", bounds)
+
+
+@pytest.mark.parametrize("bounds", [(1,), (1, 2, 3)])
+def test_int_parameter_rejects_bounds_that_are_not_a_pair(bounds):
+    with pytest.raises(ValueError, match="must be a \\(lower, upper\\) pair"):
+        IntParameter("x", bounds)
