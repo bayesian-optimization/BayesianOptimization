@@ -42,6 +42,26 @@ def is_numeric(value: Any) -> bool:
     )
 
 
+def _validate_bounds(name: str, bounds: NDArray[Any]) -> None:
+    """Reject bounds that cannot define a search interval.
+
+    An inverted or non-finite interval is not rejected anywhere else:
+    sampling then draws points outside the stated bounds, evaluates the
+    objective there, and only fails later inside the surrogate model.
+    Equal bounds are allowed; they pin the parameter to a single value.
+    """
+    if bounds.shape != (2,):
+        msg = f"Bounds of parameter {name!r} must be a (lower, upper) pair, got {bounds}."
+        raise ValueError(msg)
+    lower, upper = bounds
+    if not (np.isfinite(lower) and np.isfinite(upper)):
+        msg = f"Bounds of parameter {name!r} must be finite, got ({lower}, {upper})."
+        raise ValueError(msg)
+    if lower > upper:
+        msg = f"Lower bound of parameter {name!r} must not exceed its upper bound, got ({lower}, {upper})."
+        raise ValueError(msg)
+
+
 class BayesParameter(abc.ABC):
     """Base class for Bayesian optimization parameters.
 
@@ -165,7 +185,9 @@ class FloatParameter(BayesParameter):
     """
 
     def __init__(self, name: str, bounds: tuple[float, float]) -> None:
-        super().__init__(name, np.array(bounds))
+        bounds_array = np.array(bounds, dtype=float)
+        _validate_bounds(name, bounds_array)
+        super().__init__(name, bounds_array)
 
     @property
     def is_continuous(self) -> bool:
@@ -252,7 +274,9 @@ class IntParameter(BayesParameter):
     """
 
     def __init__(self, name: str, bounds: tuple[int, int]) -> None:
-        super().__init__(name, np.array(bounds))
+        bounds_array = np.array(bounds)
+        _validate_bounds(name, bounds_array)
+        super().__init__(name, bounds_array)
 
     @property
     def is_continuous(self) -> bool:
