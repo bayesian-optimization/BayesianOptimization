@@ -59,6 +59,8 @@ class SequentialDomainReductionTransformer(DomainTransformer):
     minimum_window : float or np.ndarray or dict, default=0.0
         Minimum window size for each float parameter, in parameter order. If a
         scalar is provided, the same value is used for all float parameters.
+        Use a mapping from float parameter names to window sizes for
+        per-parameter values. Positional sequences and arrays are deprecated.
         Integer and categorical parameters retain their original domains.
     """
 
@@ -102,6 +104,12 @@ class SequentialDomainReductionTransformer(DomainTransformer):
             if len(self.minimum_window_value) != len(self._float_keys):
                 error_msg = "Length of minimum_window must be the same as the number of float parameters"
                 raise ValueError(error_msg)
+            warn(
+                "Positional minimum_window values are deprecated. In a future release, "
+                "use a mapping keyed by float parameter name for per-parameter windows.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
             self.minimum_window = self.minimum_window_value
         else:
             self.minimum_window = [self.minimum_window_value] * len(self._float_keys)
