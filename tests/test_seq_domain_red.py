@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -179,9 +181,53 @@ def test_minimum_window_dict_ordering():
     )
 
 
-def test_mixed_parameters():
-    """Ensure that the transformer errors when providing non-float parameters"""
-    pbounds = {"x": (-10, 10), "y": (-10, 10), "z": (1, 10, int)}
-    target_space = TargetSpace(target_func=black_box_function, pbounds=pbounds)
-    with pytest.raises(ValueError):
-        _ = SequentialDomainReductionTransformer().initialize(target_space)
+@pytest.mark.parametrize("window", [0.5, [0.5], {"rate": 0.5}])
+def test_mixed_parameters(window, tmp_path):
+    pbounds = {"model": ["small", "medium", "large"], "depth": (1, 5, int), "rate": (0.0, 2.0)}
+
+    def make_optimizer():
+        return BayesianOptimization(
+            f=lambda model, depth, rate: -((rate - 1) ** 2) + depth + (model == "small"),
+            pbounds=pbounds,
+            bounds_transformer=SequentialDomainReductionTransformer(minimum_window=window),
+            random_state=1,
+            verbose=0,
+        )
+
+    optimizer = make_optimizer()
+    original = optimizer.space.bounds.copy()
+    optimizer.maximize(init_points=2, n_iter=2)
+    bounds = optimizer.space.bounds
+    np.testing.assert_array_equal(bounds[:-1], original[:-1])
+    assert 0.5 <= bounds[-1, 1] - bounds[-1, 0] < 2.0
+
+    path = tmp_path / "state.json"
+    optimizer.save_state(path)
+    restored = make_optimizer()
+    restored.load_state(path)
+    np.testing.assert_array_equal(restored.space.bounds, bounds)
+    assert restored.max == optimizer.max
+
+
+def test_discrete_parameters_only():
+    target_space = TargetSpace(target_func=None, pbounds={"depth": (1, 5, int)})
+    with pytest.raises(ValueError, match="at least one FloatParameter"):
+        SequentialDomainReductionTransformer().initialize(target_space)
+
+
+@pytest.mark.parametrize("window", [[0.7, 1.1], (0.7, 1.1), np.array([0.7, 1.1])])
+def test_positional_minimum_window_is_deprecated(window):
+    transformer = SequentialDomainReductionTransformer(minimum_window=window)
+    target_space = TargetSpace(target_func=None, pbounds={"b": (0.0, 4.0), "a": (0.0, 3.0)})
+    with pytest.warns(DeprecationWarning, match="mapping keyed by float parameter name"):
+        transformer.initialize(target_space)
+    np.testing.assert_equal(transformer.minimum_window, np.asarray(window))
+
+
+@pytest.mark.parametrize("window", [0.7, {"a": 0.7}])
+def test_named_or_scalar_minimum_window_does_not_warn(window):
+    transformer = SequentialDomainReductionTransformer(minimum_window=window)
+    target_space = TargetSpace(target_func=None, pbounds={"a": (0.0, 4.0)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        transformer.initialize(target_space)
