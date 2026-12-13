@@ -209,6 +209,13 @@ def test_mixed_parameters(window, tmp_path):
     assert restored.max == optimizer.max
 
 
+def test_minimum_window_length_counts_only_float_parameters():
+    target_space = TargetSpace(target_func=None, pbounds={"depth": (1, 5, int), "rate": (0.0, 2.0)})
+    transformer = SequentialDomainReductionTransformer(minimum_window=[1.0, 0.5])
+    with pytest.raises(ValueError, match="number of float parameters"):
+        transformer.initialize(target_space)
+
+
 def test_discrete_parameters_only():
     target_space = TargetSpace(target_func=None, pbounds={"depth": (1, 5, int)})
     with pytest.raises(ValueError, match="at least one FloatParameter"):
