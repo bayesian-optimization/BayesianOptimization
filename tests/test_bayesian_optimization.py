@@ -387,6 +387,38 @@ def test_load_state_rejects_incompatible_keys(tmp_path, saved_points, existing_p
     assert restored.random_sample(2) == control.random_sample(2)
 
 
+@pytest.mark.parametrize("saved_points", [False, True])
+@pytest.mark.parametrize("saved_constrained", [False, True])
+def test_load_state_rejects_mismatched_constraints(tmp_path, saved_points, saved_constrained):
+    """Do not drop feasibility information or replay observations without constraints."""
+    constraint = NonlinearConstraint(lambda x: x, lb=0, ub=1)
+
+    def make_optimizer(constrained):
+        return BayesianOptimization(
+            f=None,
+            pbounds={"x": (0, 3)},
+            constraint=constraint if constrained else None,
+            acquisition_function=acquisition.ExpectedImprovement(xi=0.01),
+            random_state=7,
+            verbose=0,
+        )
+
+    original = make_optimizer(saved_constrained)
+    if saved_points:
+        original.register({"x": 2}, target=10, constraint_value=2 if saved_constrained else None)
+    path = tmp_path / "optimizer_state.json"
+    original.save_state(path)
+
+    restored = make_optimizer(not saved_constrained)
+    restored.register({"x": 0.5}, target=1, constraint_value=None if saved_constrained else 0.5)
+    before = restored.res
+
+    with pytest.raises(ValueError, match="constrained"):
+        restored.load_state(path)
+
+    assert restored.res == before
+
+
 def test_save_load_w_categorical_params(tmp_path):
     """Test saving and loading optimizer state with categorical parameters."""
 
