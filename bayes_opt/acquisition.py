@@ -1023,10 +1023,10 @@ class ConstantLiar(AcquisitionFunction):
         TargetSpace
             A copy of the target space.
         """
-        keys = target_space.keys
-        pbounds = {key: bound for key, bound in zip(keys, target_space.bounds, strict=False)}
         target_space_copy = TargetSpace(
-            None, pbounds=pbounds, allow_duplicate_points=target_space._allow_duplicate_points
+            None,
+            pbounds=target_space.params_config,
+            allow_duplicate_points=target_space._allow_duplicate_points,
         )
         if target_space._constraint is not None:
             target_space_copy.set_constraint(deepcopy(target_space.constraint))
@@ -1048,9 +1048,14 @@ class ConstantLiar(AcquisitionFunction):
         target_space : TargetSpace
             The target space to compare the dummies to.
         """
+        # Compare in the canonical representation, since points can be registered
+        # with values that are not (e.g. a non-integer value for an integer parameter).
+        registered = np.array(
+            [target_space.params_to_array(target_space.array_to_params(p)) for p in target_space.params]
+        )
         dummies = []
         for dummy in self.dummies:
-            close = np.isclose(dummy, target_space.params, rtol=self.rtol, atol=self.atol)
+            close = np.isclose(dummy, registered, rtol=self.rtol, atol=self.atol)
             if not close.all(axis=1).any():
                 dummies.append(dummy)
         self.dummies = dummies
@@ -1129,6 +1134,9 @@ class ConstantLiar(AcquisitionFunction):
 
         # Register the dummies to the dummy target space
         for dummy in self.dummies:
+            if dummy in dummy_target_space and not dummy_target_space._allow_duplicate_points:
+                # Two pending suggestions can coincide after rounding discrete parameters.
+                continue
             dummy_target_space.register(dummy, dummy_target)
 
         # Fit the GP to the dummy target space and suggest a point
@@ -1142,8 +1150,10 @@ class ConstantLiar(AcquisitionFunction):
             random_state=random_state,
         )
 
-        # Register the suggested point as a dummy
-        self.dummies.append(x_max)
+        # Register the suggested point as a dummy. Store it in the same representation
+        # (rounded integers, one-hot categories) that the evaluated point will be
+        # registered with, so that it is recognized and expired once evaluated.
+        self.dummies.append(target_space.params_to_array(target_space.array_to_params(x_max)))
 
         return x_max
 

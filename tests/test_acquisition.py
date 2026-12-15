@@ -286,6 +286,61 @@ def test_constant_liar(gp, target_space, target_func, random_state, strategy):
     assert len(acq.dummies) == 1
 
 
+@pytest.mark.parametrize("with_categorical", [False, True])
+def test_constant_liar_with_non_float_params(random_state, with_categorical):
+    pbounds = {"x": (-2.0, 2.0), "k": (0, 6, int)}
+    if with_categorical:
+        pbounds["c"] = ("a", "b", "c")
+    with pytest.warns(UserWarning, match="Non-float parameters are experimental"):
+        optimizer = BayesianOptimization(
+            f=None,
+            pbounds=pbounds,
+            acquisition_function=ConstantLiar(base_acquisition=UpperConfidenceBound()),
+            random_state=random_state,
+            verbose=0,
+        )
+
+    def target(x, k, c="a"):
+        return -((x - 1) ** 2) - (k - 3) ** 2 + float(c == "b")
+
+    for params in [{"x": 0.5, "k": 1, "c": "a"}, {"x": -1.0, "k": 5, "c": "c"}, {"x": 1.5, "k": 3, "c": "b"}]:
+        if not with_categorical:
+            del params["c"]
+        optimizer.register(params=params, target=target(**params))
+
+    acq = optimizer.acquisition_function
+    for _ in range(4):
+        params = optimizer.suggest()
+        assert isinstance(params["k"], int)
+        assert len(acq.dummies) == 1
+        # Pending dummy matches the point that will be registered once evaluated.
+        np.testing.assert_allclose(acq.dummies[0], optimizer.space.params_to_array(params))
+        optimizer.register(params=params, target=target(**params))
+
+
+def test_constant_liar_expires_dummy_registered_in_non_canonical_form(random_state):
+    pbounds = {"x": (-2.0, 2.0), "k": (0, 6, int)}
+    with pytest.warns(UserWarning, match="Non-float parameters are experimental"):
+        optimizer = BayesianOptimization(
+            f=None,
+            pbounds=pbounds,
+            acquisition_function=ConstantLiar(base_acquisition=UpperConfidenceBound()),
+            random_state=random_state,
+            verbose=0,
+        )
+    for params in [{"x": 0.5, "k": 1}, {"x": -1.0, "k": 5}, {"x": 1.5, "k": 3}]:
+        optimizer.register(params=params, target=-((params["x"] - 1) ** 2) - (params["k"] - 3) ** 2)
+
+    acq = optimizer.acquisition_function
+    params = optimizer.suggest()
+    assert len(acq.dummies) == 1
+    # Register the evaluated point with a non-integer value for the integer parameter.
+    optimizer.register(params={"x": params["x"], "k": params["k"] + 0.2}, target=0.0)
+    optimizer.suggest()
+    # The first dummy has expired; only the new suggestion is pending.
+    assert len(acq.dummies) == 1
+
+
 def test_constant_liar_invalid_strategy():
     with pytest.raises(ValueError):
         acquisition.ConstantLiar(acquisition.UpperConfidenceBound, strategy="definitely-an-invalid-strategy")
