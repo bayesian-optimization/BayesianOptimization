@@ -1048,9 +1048,14 @@ class ConstantLiar(AcquisitionFunction):
         target_space : TargetSpace
             The target space to compare the dummies to.
         """
+        # Compare in the canonical representation, since points can be registered
+        # with values that are not (e.g. a non-integer value for an integer parameter).
+        registered = np.array(
+            [target_space.params_to_array(target_space.array_to_params(p)) for p in target_space.params]
+        )
         dummies = []
         for dummy in self.dummies:
-            close = np.isclose(dummy, target_space.params, rtol=self.rtol, atol=self.atol)
+            close = np.isclose(dummy, registered, rtol=self.rtol, atol=self.atol)
             if not close.all(axis=1).any():
                 dummies.append(dummy)
         self.dummies = dummies
