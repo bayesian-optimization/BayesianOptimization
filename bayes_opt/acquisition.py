@@ -1148,7 +1148,7 @@ class ConstantLiar(AcquisitionFunction):
         # Register the suggested point as a dummy. Store it in the same representation
         # (rounded integers, one-hot categories) that the evaluated point will be
         # registered with, so that it is recognized and expired once evaluated.
-        self.dummies.append(target_space.kernel_transform(x_max).ravel())
+        self.dummies.append(target_space.params_to_array(target_space.array_to_params(x_max)))
 
         return x_max
 
