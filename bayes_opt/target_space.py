@@ -616,10 +616,8 @@ class TargetSpace:
         if len(self.target) == 0:
             return None
 
-        if len(self.target[self.mask]) == 0:
-            return None
-
-        return self.target[self.mask].max()
+        target = self.target[self.mask]
+        return target.max() if target.size else None
 
     def max(self) -> dict[str, Any] | None:
         """Get maximum target value found and corresponding parameters.
@@ -635,19 +633,19 @@ class TargetSpace:
             a dictionary with the parameter names as keys and the parameter
             values as values.
         """
-        target_max = self._target_max()
-        if target_max is None:
+        if not self.target.size:
             return None
 
-        target = self.target[self.mask]
-        params = self.params[self.mask]
-        target_max_idx = np.argmax(target)
+        valid_indices = np.flatnonzero(self.mask)
+        if not valid_indices.size:
+            return None
 
-        res = {"target": target_max, "params": self.array_to_params(params[target_max_idx])}
+        target = self.target[valid_indices]
+        target_max_idx = valid_indices[np.argmax(target)]
+        res = {"target": target.max(), "params": self.array_to_params(self.params[target_max_idx])}
 
         if self._constraint is not None:
-            constraint_values = self.constraint_values[self.mask]
-            res["constraint"] = constraint_values[target_max_idx]
+            res["constraint"] = self.constraint_values[target_max_idx].copy()
 
         return res
 
