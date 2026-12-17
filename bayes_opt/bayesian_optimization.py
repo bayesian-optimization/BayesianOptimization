@@ -459,6 +459,10 @@ class BayesianOptimization:
             msg = "Saved state must have the same parameter keys in the same order as the optimizer."
             raise ValueError(msg)
 
+        if self.is_constrained != (state["constraint_values"] is not None):
+            msg = "Saved state and optimizer must both be constrained or both be unconstrained."
+            raise ValueError(msg)
+
         params_array = np.asarray(state["params"], dtype=np.float64)
         target_array = np.asarray(state["target"], dtype=np.float64)
         constraint_array = (
@@ -526,6 +530,12 @@ class BayesianOptimization:
         ----------
         path : str or PathLike
             Path to the JSON file containing the optimizer state.
+
+        Raises
+        ------
+        ValueError
+            If the parameter keys or their order differ, or if only one of
+            the saved and current optimizers is constrained.
         """
         with Path(path).open("r") as file:
             state = json.load(file)
