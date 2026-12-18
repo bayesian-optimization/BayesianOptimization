@@ -141,6 +141,25 @@ def test_cat_parameters():
     assert (p1.kernel_transform(np.array([0.78, 0.2, 0.3, 0.5, 0.8])) == np.array([0, 0, 0, 0, 1.0])).all()
 
 
+def test_probe_rejects_unknown_category_before_evaluating_target():
+    def target_func(fruit):
+        pytest.fail(f"Unexpected evaluation for {fruit!r}")
+
+    space = TargetSpace(target_func, {"fruit": ("apple", "banana")})
+    with pytest.raises(ValueError, match="Unknown category 'pear' for parameter 'fruit'"):
+        space.probe({"fruit": "pear"})
+    assert space.empty
+
+
+def test_register_rejects_unknown_category_without_changing_observations():
+    optimizer = BayesianOptimization(None, {"fruit": ("apple", "banana")}, verbose=0)
+    optimizer.register({"fruit": "apple"}, target=1.0)
+
+    with pytest.raises(ValueError, match="Unknown category 'pear' for parameter 'fruit'"):
+        optimizer.register({"fruit": "pear"}, target=2.0)
+    assert optimizer.res == [{"target": 1.0, "params": {"fruit": "apple"}}]
+
+
 def test_cateogrical_valid_bounds():
     pbounds = {"fruit": ("apple", "banana", "mango", "honeydew melon", "banana", "strawberry")}
     with pytest.raises(ValueError):

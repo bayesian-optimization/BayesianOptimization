@@ -388,8 +388,11 @@ class CategoricalParameter(BayesParameter):
         value : Any
             The value to convert, should be the canonical representation of the parameter.
         """
-        res = np.zeros(len(self.categories))
         one_hot_index = [i for i, val in enumerate(self.categories) if val == value]
+        if not one_hot_index:
+            msg = f"Unknown category {value!r} for parameter {self.name!r}."
+            raise ValueError(msg)
+        res = np.zeros(len(self.categories))
         res[one_hot_index] = 1
         return res.astype(float)
 
