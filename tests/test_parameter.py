@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from array import array
+
 import numpy as np
 import pytest
 from scipy.optimize import NonlinearConstraint
@@ -147,6 +149,24 @@ def test_stored_nan_category_round_trips():
     category = parameter.to_param(encoded)
 
     np.testing.assert_array_equal(parameter.to_float(category), encoded)
+
+
+@pytest.mark.parametrize(
+    ("categories", "dtype"),
+    [
+        (array("d", [1.0, np.nan, 2.0]), float),
+        (np.array([1.0, np.nan, 2.0], dtype=np.float32), np.float32),
+        (np.array([1.0, np.nan, 2.0]), np.float64),
+    ],
+)
+def test_array_nan_category_round_trips(categories, dtype):
+    space = TargetSpace(None, {"x": categories})
+    encoded = np.array([0.0, 1.0, 0.0])
+    params = space.array_to_params(encoded)
+
+    assert isinstance(params["x"], dtype)
+    assert np.isnan(params["x"])
+    np.testing.assert_array_equal(space.params_to_array(params), encoded)
 
 
 def test_probe_rejects_unknown_category_before_evaluating_target():

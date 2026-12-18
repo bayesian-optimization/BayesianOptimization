@@ -345,7 +345,9 @@ class CategoricalParameter(BayesParameter):
             msg = "At least two categories are required."
             raise ValueError(msg)
 
-        self.categories = categories
+        # Arrays can return a fresh scalar on every access. Keep the same objects
+        # for both conversions so even a stored NaN can be matched by identity.
+        self.categories = categories if isinstance(categories, (list, tuple)) else tuple(categories)
         lower = np.zeros(self.dim)
         upper = np.ones(self.dim)
         bounds = np.vstack((lower, upper)).T
