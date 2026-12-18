@@ -388,7 +388,7 @@ class CategoricalParameter(BayesParameter):
         value : Any
             The value to convert, should be the canonical representation of the parameter.
         """
-        one_hot_index = [i for i, val in enumerate(self.categories) if val == value]
+        one_hot_index = [i for i, val in enumerate(self.categories) if val is value or val == value]
         if not one_hot_index:
             msg = f"Unknown category {value!r} for parameter {self.name!r}."
             raise ValueError(msg)

@@ -141,6 +141,14 @@ def test_cat_parameters():
     assert (p1.kernel_transform(np.array([0.78, 0.2, 0.3, 0.5, 0.8])) == np.array([0, 0, 0, 0, 1.0])).all()
 
 
+def test_stored_nan_category_round_trips():
+    parameter = CategoricalParameter("x", ["other", float("nan")])
+    encoded = np.array([0.0, 1.0])
+    category = parameter.to_param(encoded)
+
+    np.testing.assert_array_equal(parameter.to_float(category), encoded)
+
+
 def test_probe_rejects_unknown_category_before_evaluating_target():
     def target_func(fruit):
         pytest.fail(f"Unexpected evaluation for {fruit!r}")
