@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import pickle
 import warnings
 from pathlib import Path
@@ -606,6 +607,62 @@ def test_save_load_w_domain_reduction(tmp_path):
 
     # Verify that the transformed bounds match
     assert optimizer._space.bounds.tolist() == new_optimizer._space.bounds.tolist()
+
+
+def test_save_load_w_domain_reduction_resumes_reduction(tmp_path):
+    """A loaded optimizer goes on reducing the domain as the saved one does."""
+
+    def make_optimizer():
+        return BayesianOptimization(
+            f=target_func,
+            pbounds={"p1": (-10, 10), "p2": (-10, 10)},
+            random_state=1,
+            verbose=0,
+            bounds_transformer=SequentialDomainReductionTransformer(minimum_window=0.5),
+        )
+
+    optimizer = make_optimizer()
+    optimizer.maximize(init_points=3, n_iter=5)
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+
+    new_optimizer = make_optimizer()
+    new_optimizer.load_state(state_path)
+
+    # The reduction stays limited by the original bounds, not by the window it had when saved
+    np.testing.assert_array_equal(new_optimizer._bounds_transformer.original_bounds, [[-10, 10], [-10, 10]])
+
+    optimizer.maximize(init_points=0, n_iter=3)
+    new_optimizer.maximize(init_points=0, n_iter=3)
+    assert new_optimizer._space.bounds.tolist() == optimizer._space.bounds.tolist()
+    assert new_optimizer.max == optimizer.max
+
+
+def test_load_state_w_domain_reduction_without_transformer_state(tmp_path):
+    """A state saved without the transformer state still loads, with the saved bounds."""
+    optimizer = BayesianOptimization(
+        f=target_func,
+        pbounds=PBOUNDS,
+        random_state=1,
+        verbose=0,
+        bounds_transformer=SequentialDomainReductionTransformer(),
+    )
+    optimizer.maximize(init_points=2, n_iter=3)
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+    state = json.loads(state_path.read_text())
+    del state["bounds_transformer_state"]
+    state_path.write_text(json.dumps(state))
+
+    new_optimizer = BayesianOptimization(
+        f=target_func,
+        pbounds=PBOUNDS,
+        random_state=1,
+        verbose=0,
+        bounds_transformer=SequentialDomainReductionTransformer(),
+    )
+    new_optimizer.load_state(state_path)
+    assert new_optimizer._space.bounds.tolist() == optimizer._space.bounds.tolist()
 
 
 def test_save_load_w_custom_parameter(tmp_path):

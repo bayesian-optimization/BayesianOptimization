@@ -38,6 +38,28 @@ class DomainTransformer(ABC):
     def transform(self, target_space: TargetSpace) -> dict[str, NDArray[Float]]:
         """To override with specific implementation."""
 
+    def get_state(self) -> dict[str, Any] | None:
+        """Return the state needed to go on transforming after `load_state`.
+
+        Returns
+        -------
+        dict or None
+            A JSON-serializable state, or None if `load_state` initializes the transformer
+            on the saved bounds instead.
+        """
+        return None
+
+    def set_state(self, state: dict[str, Any]) -> None:
+        """Restore a state returned by `get_state`.
+
+        Parameters
+        ----------
+        state : dict
+            The state returned by `get_state`.
+        """
+        error_msg = "DomainTransformer subclasses that implement get_state must also implement set_state."
+        raise NotImplementedError(error_msg)
+
 
 class SequentialDomainReductionTransformer(DomainTransformer):
     """Reduce the searchable space.
@@ -297,3 +319,31 @@ class SequentialDomainReductionTransformer(DomainTransformer):
         new_bounds = self._trim(new_bounds, self.original_bounds)
         self.bounds.append(new_bounds)
         return self._create_bounds(self._float_keys, new_bounds)
+
+    def get_state(self) -> dict[str, Any]:
+        """Return the reduction state, so that a loaded optimizer goes on reducing the domain.
+
+        Returns
+        -------
+        dict
+            The current optimum, its relative shift, the window size and the windows so far.
+        """
+        return {
+            "current_optimal": self.current_optimal.tolist(),
+            "current_d": self.current_d.tolist(),
+            "r": self.r.tolist(),
+            "bounds": [bounds.tolist() for bounds in self.bounds],
+        }
+
+    def set_state(self, state: dict[str, Any]) -> None:
+        """Restore a state returned by `get_state`.
+
+        Parameters
+        ----------
+        state : dict
+            The state returned by `get_state`.
+        """
+        self.current_optimal = np.asarray(state["current_optimal"], dtype=float)
+        self.current_d = np.asarray(state["current_d"], dtype=float)
+        self.r = np.asarray(state["r"], dtype=float)
+        self.bounds = [np.asarray(bounds, dtype=float) for bounds in state["bounds"]]

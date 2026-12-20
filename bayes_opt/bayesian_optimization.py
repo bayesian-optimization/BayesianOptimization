@@ -431,6 +431,9 @@ class BayesianOptimization:
             "pbounds": {key: self._space._bounds[i].tolist() for i, key in enumerate(self._space.keys)},
             # Add current transformed bounds if using bounds transformer
             "transformed_bounds": (self._space.bounds.tolist() if self._bounds_transformer else None),
+            "bounds_transformer_state": (
+                self._bounds_transformer.get_state() if self._bounds_transformer else None
+            ),
             "keys": self._space.keys,
             "params": np.array(self._space.params).tolist(),
             "target": self._space.target.tolist(),
@@ -487,7 +490,12 @@ class BayesianOptimization:
                 if not np.array_equal(bounds[mask], self._space.bounds[mask])
             }
             self._space.set_bounds(new_bounds)
-            self._bounds_transformer.initialize(self._space)
+            transformer_state = state.get("bounds_transformer_state")
+            if transformer_state is None:
+                # Saved without a transformer state: start the transformer again from the saved bounds
+                self._bounds_transformer.initialize(self._space)
+            else:
+                self._bounds_transformer.set_state(transformer_state)
 
         # Construct the GP kernel
         kernel = Matern(**state["gp_params"]["kernel"])
