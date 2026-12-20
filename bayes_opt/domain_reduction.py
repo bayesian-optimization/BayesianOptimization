@@ -347,3 +347,5 @@ class SequentialDomainReductionTransformer(DomainTransformer):
         self.current_d = np.asarray(state["current_d"], dtype=float)
         self.r = np.asarray(state["r"], dtype=float)
         self.bounds = [np.asarray(bounds, dtype=float) for bounds in state["bounds"]]
+        # The first window is the original domain, which limits every later window
+        self.original_bounds = self.bounds[0]

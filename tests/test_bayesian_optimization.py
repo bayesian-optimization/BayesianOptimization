@@ -11,7 +11,7 @@ from scipy.optimize import NonlinearConstraint
 
 from bayes_opt import BayesianOptimization, acquisition
 from bayes_opt.acquisition import AcquisitionFunction
-from bayes_opt.domain_reduction import SequentialDomainReductionTransformer
+from bayes_opt.domain_reduction import DomainTransformer, SequentialDomainReductionTransformer
 from bayes_opt.exception import NotUniqueError
 from bayes_opt.parameter import BayesParameter
 from bayes_opt.target_space import TargetSpace
@@ -663,6 +663,63 @@ def test_load_state_w_domain_reduction_without_transformer_state(tmp_path):
     )
     new_optimizer.load_state(state_path)
     assert new_optimizer._space.bounds.tolist() == optimizer._space.bounds.tolist()
+
+
+def test_load_state_w_domain_reduction_restores_original_bounds(tmp_path):
+    """The loaded reduction is limited by the saved original bounds, not the new constructor bounds."""
+    optimizer = BayesianOptimization(
+        f=None, pbounds={"x": (-10, 10)}, verbose=0, bounds_transformer=SequentialDomainReductionTransformer()
+    )
+    optimizer.register(params={"x": 0.0}, target=1.0)
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+
+    new_optimizer = BayesianOptimization(
+        f=None, pbounds={"x": (-1, 1)}, verbose=0, bounds_transformer=SequentialDomainReductionTransformer()
+    )
+    new_optimizer.load_state(state_path)
+
+    np.testing.assert_array_equal(new_optimizer._bounds_transformer.original_bounds, [[-10, 10]])
+    new_bounds = new_optimizer._bounds_transformer.transform(new_optimizer._space)
+    np.testing.assert_allclose(
+        new_bounds["x"], optimizer._bounds_transformer.transform(optimizer._space)["x"]
+    )
+
+
+def test_load_state_w_transformer_without_set_state(tmp_path):
+    """A transformer that cannot restore a saved reduction state starts again from the saved bounds."""
+
+    class InitializeOnlyTransformer(DomainTransformer):
+        def __init__(self):
+            self.initialized_bounds = None
+
+        def initialize(self, target_space):
+            self.initialized_bounds = target_space.bounds.copy()
+
+        def transform(self, target_space):
+            return {key: target_space.bounds[i] for i, key in enumerate(target_space.keys)}
+
+    optimizer = BayesianOptimization(
+        f=target_func,
+        pbounds=PBOUNDS,
+        random_state=1,
+        verbose=0,
+        bounds_transformer=SequentialDomainReductionTransformer(),
+    )
+    optimizer.maximize(init_points=2, n_iter=3)
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+
+    new_optimizer = BayesianOptimization(
+        f=target_func,
+        pbounds=PBOUNDS,
+        random_state=1,
+        verbose=0,
+        bounds_transformer=InitializeOnlyTransformer(),
+    )
+    new_optimizer.load_state(state_path)
+    assert new_optimizer._space.bounds.tolist() == optimizer._space.bounds.tolist()
+    assert new_optimizer._bounds_transformer.initialized_bounds.tolist() == optimizer._space.bounds.tolist()
 
 
 def test_save_load_w_custom_parameter(tmp_path):

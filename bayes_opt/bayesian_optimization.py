@@ -495,7 +495,11 @@ class BayesianOptimization:
                 # Saved without a transformer state: start the transformer again from the saved bounds
                 self._bounds_transformer.initialize(self._space)
             else:
-                self._bounds_transformer.set_state(transformer_state)
+                try:
+                    self._bounds_transformer.set_state(transformer_state)
+                except NotImplementedError:
+                    # This transformer cannot restore the saved state: start it again from the saved bounds
+                    self._bounds_transformer.initialize(self._space)
 
         # Construct the GP kernel
         kernel = Matern(**state["gp_params"]["kernel"])
