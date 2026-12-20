@@ -686,6 +686,25 @@ def test_load_state_w_domain_reduction_restores_original_bounds(tmp_path):
     )
 
 
+def test_load_state_w_domain_reduction_checks_minimum_window(tmp_path):
+    """A minimum window that does not fit in the saved original bounds is rejected, as in initialize."""
+    optimizer = BayesianOptimization(
+        f=None, pbounds={"x": (-1, 1)}, verbose=0, bounds_transformer=SequentialDomainReductionTransformer()
+    )
+    optimizer.register(params={"x": 0.0}, target=1.0)
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+
+    new_optimizer = BayesianOptimization(
+        f=None,
+        pbounds={"x": (-10, 10)},
+        verbose=0,
+        bounds_transformer=SequentialDomainReductionTransformer(minimum_window=5),
+    )
+    with pytest.raises(ValueError, match="minimum window size"):
+        new_optimizer.load_state(state_path)
+
+
 def test_load_state_w_transformer_without_set_state(tmp_path):
     """A transformer that cannot restore a saved reduction state starts again from the saved bounds."""
 

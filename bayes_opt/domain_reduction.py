@@ -343,9 +343,12 @@ class SequentialDomainReductionTransformer(DomainTransformer):
         state : dict
             The state returned by `get_state`.
         """
+        bounds = [np.asarray(window, dtype=float) for window in state["bounds"]]
+        # The first window is the original domain, which limits every later window,
+        # so the minimum window has to fit in it as it does in initialize()
+        self._window_bounds_compatibility(bounds[0])
         self.current_optimal = np.asarray(state["current_optimal"], dtype=float)
         self.current_d = np.asarray(state["current_d"], dtype=float)
         self.r = np.asarray(state["r"], dtype=float)
-        self.bounds = [np.asarray(bounds, dtype=float) for bounds in state["bounds"]]
-        # The first window is the original domain, which limits every later window
-        self.original_bounds = self.bounds[0]
+        self.bounds = bounds
+        self.original_bounds = bounds[0]
