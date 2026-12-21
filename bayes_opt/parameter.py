@@ -345,7 +345,9 @@ class CategoricalParameter(BayesParameter):
             msg = "At least two categories are required."
             raise ValueError(msg)
 
-        self.categories = categories
+        # Arrays can return a fresh scalar on every access. Keep the same objects
+        # for both conversions so even a stored NaN can be matched by identity.
+        self.categories = categories if isinstance(categories, (list, tuple)) else tuple(categories)
         lower = np.zeros(self.dim)
         upper = np.ones(self.dim)
         bounds = np.vstack((lower, upper)).T
@@ -388,8 +390,11 @@ class CategoricalParameter(BayesParameter):
         value : Any
             The value to convert, should be the canonical representation of the parameter.
         """
+        one_hot_index = [i for i, val in enumerate(self.categories) if val is value or val == value]
+        if not one_hot_index:
+            msg = f"Unknown category {value!r} for parameter {self.name!r}."
+            raise ValueError(msg)
         res = np.zeros(len(self.categories))
-        one_hot_index = [i for i, val in enumerate(self.categories) if val == value]
         res[one_hot_index] = 1
         return res.astype(float)
 
