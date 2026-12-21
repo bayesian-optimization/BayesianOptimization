@@ -740,6 +740,10 @@ def test_load_state_w_transformer_without_set_state(tmp_path):
     assert new_optimizer._space.bounds.tolist() == optimizer._space.bounds.tolist()
     assert new_optimizer._bounds_transformer.initialized_bounds.tolist() == optimizer._space.bounds.tolist()
 
+    # Without get_state, the transformer saves no state of its own
+    new_optimizer.save_state(state_path)
+    assert json.loads(state_path.read_text())["bounds_transformer_state"] is None
+
 
 def test_save_load_w_custom_parameter(tmp_path):
     """Test saving and loading optimizer state with custom parameter types."""
