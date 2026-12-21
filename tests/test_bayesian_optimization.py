@@ -705,19 +705,21 @@ def test_load_state_w_domain_reduction_checks_minimum_window(tmp_path):
         new_optimizer.load_state(state_path)
 
 
-def test_load_state_w_transformer_without_set_state(tmp_path):
-    """A transformer that cannot restore a saved reduction state starts again from the saved bounds."""
+class InitializeOnlyTransformer(DomainTransformer):
+    """A domain transformer without get_state or set_state."""
 
-    class InitializeOnlyTransformer(DomainTransformer):
-        def __init__(self):
-            self.initialized_bounds = None
+    def __init__(self):
+        self.initialized_bounds = None
 
-        def initialize(self, target_space):
-            self.initialized_bounds = target_space.bounds.copy()
+    def initialize(self, target_space):
+        self.initialized_bounds = target_space.bounds.copy()
 
-        def transform(self, target_space):
-            return {key: target_space.bounds[i] for i, key in enumerate(target_space.keys)}
+    def transform(self, target_space):
+        return {key: target_space.bounds[i] for i, key in enumerate(target_space.keys)}
 
+
+def test_load_state_rejects_transformer_without_set_state(tmp_path):
+    """A transformer that cannot restore a saved reduction state is rejected before loading."""
     optimizer = BayesianOptimization(
         f=target_func,
         pbounds=PBOUNDS,
@@ -736,13 +738,40 @@ def test_load_state_w_transformer_without_set_state(tmp_path):
         verbose=0,
         bounds_transformer=InitializeOnlyTransformer(),
     )
-    new_optimizer.load_state(state_path)
-    assert new_optimizer._space.bounds.tolist() == optimizer._space.bounds.tolist()
-    assert new_optimizer._bounds_transformer.initialized_bounds.tolist() == optimizer._space.bounds.tolist()
+    with pytest.raises(ValueError, match="InitializeOnlyTransformer does not implement set_state"):
+        new_optimizer.load_state(state_path)
+    assert len(new_optimizer.space) == 0
+    with pytest.raises(NotImplementedError):
+        new_optimizer._bounds_transformer.set_state(optimizer._bounds_transformer.get_state())
+    assert (
+        new_optimizer._bounds_transformer.initialized_bounds.tolist() == new_optimizer._space.bounds.tolist()
+    )
 
-    # Without get_state, the transformer saves no state of its own
-    new_optimizer.save_state(state_path)
+
+def test_save_load_w_transformer_without_get_state(tmp_path):
+    """A transformer without get_state saves no state and starts again from the saved bounds."""
+    optimizer = BayesianOptimization(
+        f=target_func,
+        pbounds=PBOUNDS,
+        random_state=1,
+        verbose=0,
+        bounds_transformer=InitializeOnlyTransformer(),
+    )
+    optimizer.maximize(init_points=2, n_iter=1)
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
     assert json.loads(state_path.read_text())["bounds_transformer_state"] is None
+
+    new_optimizer = BayesianOptimization(
+        f=target_func,
+        pbounds=PBOUNDS,
+        random_state=1,
+        verbose=0,
+        bounds_transformer=InitializeOnlyTransformer(),
+    )
+    new_optimizer.load_state(state_path)
+    assert len(new_optimizer.space) == len(optimizer.space)
+    assert new_optimizer._bounds_transformer.initialized_bounds.tolist() == optimizer._space.bounds.tolist()
 
 
 def test_save_load_w_custom_parameter(tmp_path):
