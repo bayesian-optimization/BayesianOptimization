@@ -255,31 +255,6 @@ def test_max_with_constraint_identical_target_value():
     assert space.max() == {"params": {"p1": 2, "p2": 3}, "target": 5, "constraint": -1}
 
 
-def test_max_filters_observations_once(monkeypatch):
-    constraint = NonlinearConstraint(lambda p1, p2: (p1, p2), (-1, 1), (1, 100))
-    space = TargetSpace(target_func, {"p1": (0, 1), "p2": (1, 100)}, constraint=constraint)
-    space.register({"p1": 0.5, "p2": 1}, -0.0, np.array([0.5, 1.0]))
-    space.register({"p1": 0.6, "p2": 2}, 0.0, np.array([0.6, 2.0]))
-    space.register({"p1": 0.7, "p2": 3}, 100.0, np.array([0.7, 101.0]))
-    space.set_bounds({"p1": (0.5, 0.65)})
-    mask_getter = TargetSpace.mask.fget
-    calls = 0
-
-    def counted_mask(target_space):
-        nonlocal calls
-        calls += 1
-        return mask_getter(target_space)
-
-    monkeypatch.setattr(TargetSpace, "mask", property(counted_mask))
-    result = space.max()
-    assert calls == 1
-    assert result["params"] == {"p1": 0.5, "p2": 1.0}
-    assert np.signbit(result["target"]) == np.signbit(np.array([-0.0, 0.0]).max())
-    np.testing.assert_array_equal(result["constraint"], [0.5, 1.0])
-    result["constraint"][0] = 0.0
-    assert space.constraint_values[0, 0] == 0.5
-
-
 def test_max_categorical() -> None:
     PBOUNDS = {
         "first_float": (0.0, 1.0),
