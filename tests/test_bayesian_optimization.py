@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import pickle
 import warnings
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.optimize import NonlinearConstraint
+from sklearn.gaussian_process.kernels import RBF, ConstantKernel, Matern, WhiteKernel
 
 from bayes_opt import BayesianOptimization, acquisition
 from bayes_opt.acquisition import AcquisitionFunction
@@ -465,6 +467,55 @@ def test_suggest_point_returns_same_point(tmp_path):
     suggestion1 = optimizer.suggest()
     suggestion2 = new_optimizer.suggest()
     assert suggestion1 == suggestion2
+
+
+@pytest.mark.parametrize(
+    "kernel",
+    [
+        RBF(length_scale=0.7),
+        Matern(nu=2.5) + WhiteKernel(noise_level=1e-3),
+        ConstantKernel(2.0) * RBF(length_scale=np.array([1.0, 2.0])),
+    ],
+    ids=["rbf", "sum", "product"],
+)
+def test_save_load_w_custom_kernel(tmp_path, kernel):
+    """Check that a kernel that is not a plain Matern kernel survives save/load."""
+    optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    optimizer.set_gp_params(kernel=kernel)
+    optimizer.maximize(init_points=2, n_iter=3)
+
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+
+    new_optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    new_optimizer.load_state(state_path)
+
+    # The restored kernel has the same type and hyperparameters as the saved one
+    assert isinstance(new_optimizer._gp.kernel, type(kernel))
+    assert str(new_optimizer._gp.kernel) == str(optimizer._gp.kernel)
+
+    # Both optimizers should suggest the same point
+    assert optimizer.suggest() == new_optimizer.suggest()
+
+
+def test_load_state_w_legacy_kernel_params(tmp_path):
+    """Check that states that store the Matern parameters without a kernel type still load."""
+    optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    optimizer.set_gp_params(kernel=Matern(nu=1.5, length_scale=2.0))
+    optimizer.maximize(init_points=2, n_iter=3)
+
+    state = optimizer._state_to_dict()
+    state["gp_params"]["kernel"] = Matern(nu=1.5, length_scale=2.0).get_params()
+    state_path = tmp_path / "optimizer_state.json"
+    state_path.write_text(json.dumps(state))
+
+    new_optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    new_optimizer.load_state(state_path)
+
+    assert isinstance(new_optimizer._gp.kernel, Matern)
+    assert new_optimizer._gp.kernel.nu == 1.5
+    assert new_optimizer._gp.kernel.length_scale == 2.0
+    assert optimizer.suggest() == new_optimizer.suggest()
 
 
 def test_save_load_random_state(tmp_path):
