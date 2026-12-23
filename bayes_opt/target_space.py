@@ -461,20 +461,12 @@ class TargetSpace:
         """
         x = self._as_array(params)
 
-        if x in self:
-            if self._allow_duplicate_points:
-                self.n_duplicate_points = self.n_duplicate_points + 1
-
-                print(
-                    Fore.RED + f"Data point {x} is not unique. {self.n_duplicate_points}"
-                    " duplicates registered. Continuing ..." + Fore.RESET
-                )
-            else:
-                error_msg = (
-                    f"Data point {x} is not unique. You can set"
-                    ' "allow_duplicate_points=True" to avoid this error'
-                )
-                raise NotUniqueError(error_msg)
+        is_duplicate = x in self
+        if is_duplicate and not self._allow_duplicate_points:
+            error_msg = (
+                f'Data point {x} is not unique. You can set "allow_duplicate_points=True" to avoid this error'
+            )
+            raise NotUniqueError(error_msg)
 
         # if x is not within the bounds of the parameter space, warn the user
         if self._bounds is not None and not np.all((self._bounds[:, 0] <= x) & (x <= self._bounds[:, 1])):
@@ -516,6 +508,13 @@ class TargetSpace:
         self._params = params_copy
         self._target = target_copy
         self._cache = cache_copy
+
+        if is_duplicate:
+            self.n_duplicate_points += 1
+            print(
+                Fore.RED + f"Data point {x} is not unique. {self.n_duplicate_points}"
+                " duplicates registered. Continuing ..." + Fore.RESET
+            )
 
     def probe(self, params: ParamsType) -> float | tuple[float, float | NDArray[Float]]:
         """Evaluate the target function on a point and register the result.

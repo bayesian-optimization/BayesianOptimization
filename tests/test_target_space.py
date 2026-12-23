@@ -194,6 +194,32 @@ def test_y_max():
     assert space._target_max() == 8
 
 
+@pytest.mark.parametrize(
+    ("constraint_value", "error_pattern"),
+    [(None, "a constraint value needs to be present"), (np.array([0.0, 1.0]), "same number of dimensions")],
+)
+def test_failed_duplicate_registration_does_not_count_or_log(constraint_value, error_pattern, capsys):
+    constraint = NonlinearConstraint(lambda p1, p2: p1 - p2, -2, 2)
+    space = TargetSpace(target_func, PBOUNDS, constraint=constraint, allow_duplicate_points=True)
+    params = {"p1": 1, "p2": 2}
+    space.register(params, target=3.0, constraint_value=-1.0)
+
+    with pytest.raises(ValueError, match=error_pattern):
+        space.register(params, target=4.0, constraint_value=constraint_value)
+
+    assert len(space) == 1
+    assert space.n_duplicate_points == 0
+    np.testing.assert_array_equal(space.target, [3.0])
+    np.testing.assert_array_equal(space.constraint_values, [-1.0])
+    assert capsys.readouterr().out == ""
+
+    space.register(params, target=4.0, constraint_value=-1.0)
+
+    assert len(space) == 2
+    assert space.n_duplicate_points == 1
+    assert "1 duplicates registered" in capsys.readouterr().out
+
+
 def test_y_max_with_constraint():
     PBOUNDS = {"p1": (0, 10), "p2": (1, 100)}
     constraint = NonlinearConstraint(lambda p1, p2: p1 - p2, -2, 2)
