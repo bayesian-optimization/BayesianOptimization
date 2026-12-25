@@ -431,6 +431,9 @@ class BayesianOptimization:
             "pbounds": {key: self._space._bounds[i].tolist() for i, key in enumerate(self._space.keys)},
             # Add current transformed bounds if using bounds transformer
             "transformed_bounds": (self._space.bounds.tolist() if self._bounds_transformer else None),
+            "bounds_transformer_state": (
+                self._bounds_transformer.get_state() if self._bounds_transformer else None
+            ),
             "keys": self._space.keys,
             "params": np.array(self._space.params).tolist(),
             "target": self._space.target.tolist(),
@@ -463,6 +466,18 @@ class BayesianOptimization:
             msg = "Saved state and optimizer must both be constrained or both be unconstrained."
             raise ValueError(msg)
 
+        transformer_state = state.get("bounds_transformer_state")
+        if (
+            transformer_state is not None
+            and self._bounds_transformer is not None
+            and type(self._bounds_transformer).set_state is DomainTransformer.set_state
+        ):
+            msg = (
+                "Saved state holds a domain transformer state, but "
+                f"{type(self._bounds_transformer).__name__} does not implement set_state to restore it."
+            )
+            raise ValueError(msg)
+
         params_array = np.asarray(state["params"], dtype=np.float64)
         target_array = np.asarray(state["target"], dtype=np.float64)
         constraint_array = (
@@ -487,7 +502,11 @@ class BayesianOptimization:
                 if not np.array_equal(bounds[mask], self._space.bounds[mask])
             }
             self._space.set_bounds(new_bounds)
-            self._bounds_transformer.initialize(self._space)
+            if transformer_state is None:
+                # Saved without a transformer state: start the transformer again from the saved bounds
+                self._bounds_transformer.initialize(self._space)
+            else:
+                self._bounds_transformer.set_state(transformer_state)
 
         # Construct the GP kernel
         kernel = Matern(**state["gp_params"]["kernel"])
@@ -534,8 +553,10 @@ class BayesianOptimization:
         Raises
         ------
         ValueError
-            If the parameter keys or their order differ, or if only one of
-            the saved and current optimizers is constrained.
+            If the parameter keys or their order differ, if only one of
+            the saved and current optimizers is constrained, or if the state
+            holds a domain transformer state that the optimizer's transformer
+            cannot restore.
         """
         with Path(path).open("r") as file:
             state = json.load(file)
