@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.optimize import NonlinearConstraint
-from sklearn.gaussian_process.kernels import RBF, ConstantKernel, Matern, WhiteKernel
+from sklearn.gaussian_process.kernels import RBF, ConstantKernel, Kernel, Matern, WhiteKernel
 
 from bayes_opt import BayesianOptimization, acquisition
 from bayes_opt.acquisition import AcquisitionFunction
@@ -516,6 +516,40 @@ def test_load_state_w_legacy_kernel_params(tmp_path):
     assert new_optimizer._gp.kernel.nu == 1.5
     assert new_optimizer._gp.kernel.length_scale == 2.0
     assert optimizer.suggest() == new_optimizer.suggest()
+
+
+def test_save_state_w_unsupported_kernel(tmp_path):
+    """Check that a kernel that is not based on a scikit-learn kernel is rejected on save."""
+
+    class CustomKernel(Kernel):
+        def __call__(self, X, Y=None, eval_gradient=False):
+            raise NotImplementedError
+
+        def diag(self, X):
+            raise NotImplementedError
+
+        def is_stationary(self):
+            return True
+
+    optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    optimizer.set_gp_params(kernel=CustomKernel())
+
+    state_path = tmp_path / "optimizer_state.json"
+    with pytest.raises(TypeError, match="Cannot save kernel of type"):
+        optimizer.save_state(state_path)
+    assert not state_path.exists()
+
+
+def test_load_state_w_unknown_kernel_type(tmp_path):
+    """Check that a state with an unknown kernel type is rejected on load."""
+    optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    state = optimizer._state_to_dict()
+    state["gp_params"]["kernel"]["type"] = "NotAKernel"
+    state_path = tmp_path / "optimizer_state.json"
+    state_path.write_text(json.dumps(state))
+
+    with pytest.raises(ValueError, match="Unknown kernel type 'NotAKernel'"):
+        optimizer.load_state(state_path)
 
 
 def test_save_load_random_state(tmp_path):
