@@ -559,6 +559,19 @@ def test_save_state_w_kernel_subclass(tmp_path, nested):
         optimizer.save_state(tmp_path / "optimizer_state.json")
 
 
+def test_failed_save_keeps_existing_state(tmp_path):
+    """Check that a state that can't be serialized does not overwrite an existing file."""
+    optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+    saved = state_path.read_text()
+
+    optimizer.set_gp_params(kernel=PairwiseKernel(metric=lambda x, y: x @ y))
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        optimizer.save_state(state_path)
+    assert state_path.read_text() == saved
+
+
 def test_load_state_w_unknown_kernel_type(tmp_path):
     """Check that a state with an unknown kernel type is rejected on load."""
     optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)

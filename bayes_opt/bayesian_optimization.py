@@ -593,9 +593,10 @@ class BayesianOptimization:
         path : str or PathLike
             Path to save the optimization state
         """
-        state = self._state_to_dict()
+        # Serialize first, so that a failure does not truncate an existing file.
+        state = json.dumps(self._state_to_dict(), indent=2)
         with Path(path).open("w") as f:
-            json.dump(state, f, indent=2)
+            f.write(state)
 
     def load_state(self, path: str | PathLike[str]) -> None:
         """Load optimizer state from a JSON file.
