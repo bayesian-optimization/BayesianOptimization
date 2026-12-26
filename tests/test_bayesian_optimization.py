@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import pickle
 import warnings
 from pathlib import Path
@@ -448,6 +449,19 @@ def test_save_load_w_categorical_params(tmp_path):
         assert isinstance(new_optimizer.res[i]["params"]["param1"], str)
         assert isinstance(new_optimizer.res[i]["params"]["param2"], str)
         assert optimizer.res[i]["params"] == new_optimizer.res[i]["params"]
+
+
+def test_save_state_pbounds_with_categorical_params(tmp_path):
+    pbounds = {"fruit": ["apple", "banana", "mango"], "x": (-5.0, 5.0), "n": (2, 7, int)}
+    optimizer = BayesianOptimization(f=None, pbounds=pbounds, random_state=1, verbose=0)
+
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+    with state_path.open() as file:
+        state = json.load(file)
+
+    assert state["pbounds"]["x"] == [-5.0, 5.0]
+    assert state["pbounds"]["n"] == [2, 7]
 
 
 def test_suggest_point_returns_same_point(tmp_path):

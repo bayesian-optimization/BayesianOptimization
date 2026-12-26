@@ -428,7 +428,7 @@ class BayesianOptimization:
         constraint_values = self._space._constraint_values.tolist() if self.is_constrained else None
         acquisition_params = self._acquisition_function.get_acquisition_params()
         return {
-            "pbounds": {key: self._space._bounds[i].tolist() for i, key in enumerate(self._space.keys)},
+            "pbounds": {key: self._space.params_config[key].bounds.tolist() for key in self._space.keys},
             # Add current transformed bounds if using bounds transformer
             "transformed_bounds": (self._space.bounds.tolist() if self._bounds_transformer else None),
             "keys": self._space.keys,
