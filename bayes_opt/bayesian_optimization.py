@@ -9,13 +9,14 @@ from __future__ import annotations
 import json
 from collections import deque
 from collections.abc import Iterable
+from inspect import isabstract
 from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from scipy.optimize import NonlinearConstraint
-from sklearn.gaussian_process import GaussianProcessRegressor
+from sklearn.gaussian_process import GaussianProcessRegressor, kernels
 from sklearn.gaussian_process.kernels import Matern
 
 from bayes_opt import acquisition
@@ -36,6 +37,79 @@ if TYPE_CHECKING:
     from bayes_opt.parameter import BoundsMapping, ParamsType
 
     Float = np.floating[Any]
+
+
+# The concrete kernel classes of scikit-learn, by name.
+_SKLEARN_KERNELS: dict[str, type[kernels.Kernel]] = {
+    name: obj
+    for name, obj in vars(kernels).items()
+    if isinstance(obj, type) and issubclass(obj, kernels.Kernel) and not isabstract(obj)
+}
+
+
+def _kernel_to_dict(kernel: kernels.Kernel) -> dict[str, Any]:
+    """Convert a scikit-learn kernel to a JSON-serializable dictionary.
+
+    Parameters
+    ----------
+    kernel : kernels.Kernel
+        The kernel to convert. May be a (wrapped) kernel or a combination of kernels.
+
+    Returns
+    -------
+    dict
+        Dictionary with the name of the kernel class and its parameters.
+    """
+    # Kernels are wrapped in a subclass of their type, see `wrap_kernel`.
+    kernel_type = type(kernel)
+    while "_wrapped_type" in vars(kernel_type):
+        kernel_type = kernel_type._wrapped_type
+    if _SKLEARN_KERNELS.get(kernel_type.__name__) is not kernel_type:
+        msg = (
+            f"Cannot save kernel of type {kernel_type.__name__}. Only kernels from"
+            " sklearn.gaussian_process.kernels are supported."
+        )
+        raise TypeError(msg)
+
+    params: dict[str, Any] = {}
+    for name, value in kernel.get_params(deep=False).items():
+        if isinstance(value, kernels.Kernel):
+            params[name] = _kernel_to_dict(value)
+        elif isinstance(value, (np.ndarray, np.generic)):
+            params[name] = value.tolist()
+        else:
+            params[name] = value
+    return {"type": kernel_type.__name__, "params": params}
+
+
+def _kernel_from_dict(state: dict[str, Any]) -> kernels.Kernel:
+    """Construct a scikit-learn kernel from the output of `_kernel_to_dict`.
+
+    Parameters
+    ----------
+    state : dict
+        Dictionary with the name of the kernel class and its parameters.
+
+    Returns
+    -------
+    kernels.Kernel
+        The reconstructed kernel.
+    """
+    if "type" not in state:
+        # States saved by earlier versions only hold the parameters of a Matern kernel.
+        return Matern(**state)
+
+    if state["type"] not in _SKLEARN_KERNELS:
+        msg = f"Unknown kernel type {state['type']!r} in saved state."
+        raise ValueError(msg)
+    # Other parameters can be dictionaries as well, e.g. `pairwise_kernels_kwargs` of PairwiseKernel.
+    params = {
+        name: _kernel_from_dict(value)
+        if isinstance(value, dict) and value.keys() == {"type", "params"}
+        else value
+        for name, value in state["params"].items()
+    }
+    return _SKLEARN_KERNELS[state["type"]](**params)
 
 
 class BayesianOptimization:
@@ -436,7 +510,7 @@ class BayesianOptimization:
             "target": self._space.target.tolist(),
             "constraint_values": constraint_values,
             "gp_params": {
-                "kernel": self._gp.kernel.get_params(),
+                "kernel": _kernel_to_dict(self._gp.kernel),
                 "alpha": self._gp.alpha,
                 "normalize_y": self._gp.normalize_y,
                 "n_restarts_optimizer": self._gp.n_restarts_optimizer,
@@ -490,7 +564,7 @@ class BayesianOptimization:
             self._bounds_transformer.initialize(self._space)
 
         # Construct the GP kernel
-        kernel = Matern(**state["gp_params"]["kernel"])
+        kernel = _kernel_from_dict(state["gp_params"]["kernel"])
         # Re-construct the GP parameters
         gp_params = {k: v for k, v in state["gp_params"].items() if k != "kernel"}
         gp_params["kernel"] = kernel
@@ -519,9 +593,10 @@ class BayesianOptimization:
         path : str or PathLike
             Path to save the optimization state
         """
-        state = self._state_to_dict()
+        # Serialize first, so that a failure does not truncate an existing file.
+        state = json.dumps(self._state_to_dict(), indent=2)
         with Path(path).open("w") as f:
-            json.dump(state, f, indent=2)
+            f.write(state)
 
     def load_state(self, path: str | PathLike[str]) -> None:
         """Load optimizer state from a JSON file.
