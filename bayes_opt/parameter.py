@@ -482,6 +482,8 @@ def wrap_kernel(kernel: kernels.Kernel, transform: Callable[[Any], Any]) -> kern
     kernel_type = type(kernel)
 
     class WrappedKernel(kernel_type):
+        _wrapped_type = kernel_type
+
         @_copy_signature(getattr(kernel_type.__init__, "deprecated_original", kernel_type.__init__))
         def __init__(self, **kwargs: Any) -> None:
             super().__init__(**kwargs)

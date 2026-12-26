@@ -61,13 +61,13 @@ def _kernel_to_dict(kernel: kernels.Kernel) -> dict[str, Any]:
         Dictionary with the name of the kernel class and its parameters.
     """
     # Kernels are wrapped in a subclass of their type, see `wrap_kernel`.
-    kernel_type = next(
-        (cls for cls in type(kernel).__mro__ if _SKLEARN_KERNELS.get(cls.__name__) is cls), None
-    )
-    if kernel_type is None:
+    kernel_type = type(kernel)
+    while "_wrapped_type" in vars(kernel_type):
+        kernel_type = kernel_type._wrapped_type
+    if _SKLEARN_KERNELS.get(kernel_type.__name__) is not kernel_type:
         msg = (
-            f"Cannot save kernel of type {type(kernel).__name__}. Only kernels from"
-            " sklearn.gaussian_process.kernels (and subclasses thereof) are supported."
+            f"Cannot save kernel of type {kernel_type.__name__}. Only kernels from"
+            " sklearn.gaussian_process.kernels are supported."
         )
         raise TypeError(msg)
 
@@ -102,8 +102,11 @@ def _kernel_from_dict(state: dict[str, Any]) -> kernels.Kernel:
     if state["type"] not in _SKLEARN_KERNELS:
         msg = f"Unknown kernel type {state['type']!r} in saved state."
         raise ValueError(msg)
+    # Other parameters can be dictionaries as well, e.g. `pairwise_kernels_kwargs` of PairwiseKernel.
     params = {
-        name: _kernel_from_dict(value) if isinstance(value, dict) else value
+        name: _kernel_from_dict(value)
+        if isinstance(value, dict) and value.keys() == {"type", "params"}
+        else value
         for name, value in state["params"].items()
     }
     return _SKLEARN_KERNELS[state["type"]](**params)

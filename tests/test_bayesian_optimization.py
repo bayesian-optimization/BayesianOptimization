@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.optimize import NonlinearConstraint
-from sklearn.gaussian_process.kernels import RBF, ConstantKernel, Kernel, Matern, WhiteKernel
+from sklearn.gaussian_process.kernels import RBF, ConstantKernel, Kernel, Matern, PairwiseKernel, WhiteKernel
 
 from bayes_opt import BayesianOptimization, acquisition
 from bayes_opt.acquisition import AcquisitionFunction
@@ -475,8 +475,9 @@ def test_suggest_point_returns_same_point(tmp_path):
         RBF(length_scale=0.7),
         Matern(nu=2.5) + WhiteKernel(noise_level=1e-3),
         ConstantKernel(2.0) * RBF(length_scale=np.array([1.0, 2.0])),
+        PairwiseKernel(metric="poly", pairwise_kernels_kwargs={"degree": 2}),
     ],
-    ids=["rbf", "sum", "product"],
+    ids=["rbf", "sum", "product", "pairwise"],
 )
 def test_save_load_w_custom_kernel(tmp_path, kernel):
     """Check that a kernel that is not a plain Matern kernel survives save/load."""
@@ -493,6 +494,8 @@ def test_save_load_w_custom_kernel(tmp_path, kernel):
     # The restored kernel has the same type and hyperparameters as the saved one
     assert isinstance(new_optimizer._gp.kernel, type(kernel))
     assert str(new_optimizer._gp.kernel) == str(optimizer._gp.kernel)
+    if isinstance(kernel, PairwiseKernel):
+        assert new_optimizer._gp.kernel.pairwise_kernels_kwargs == kernel.pairwise_kernels_kwargs
 
     # Both optimizers should suggest the same point
     assert optimizer.suggest() == new_optimizer.suggest()
@@ -538,6 +541,22 @@ def test_save_state_w_unsupported_kernel(tmp_path):
     with pytest.raises(TypeError, match="Cannot save kernel of type"):
         optimizer.save_state(state_path)
     assert not state_path.exists()
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_save_state_w_kernel_subclass(tmp_path, nested):
+    """Check that a custom subclass is rejected on save instead of being saved as its base class."""
+
+    class ScaledRBF(RBF):
+        def __call__(self, X, Y=None, eval_gradient=False):
+            raise NotImplementedError
+
+    kernel = ScaledRBF() + WhiteKernel() if nested else ScaledRBF()
+    optimizer = BayesianOptimization(f=target_func, pbounds=PBOUNDS, random_state=1, verbose=0)
+    optimizer.set_gp_params(kernel=kernel)
+
+    with pytest.raises(TypeError, match="Cannot save kernel of type ScaledRBF"):
+        optimizer.save_state(tmp_path / "optimizer_state.json")
 
 
 def test_load_state_w_unknown_kernel_type(tmp_path):
