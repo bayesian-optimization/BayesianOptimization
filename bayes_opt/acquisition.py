@@ -1326,11 +1326,19 @@ class GPHedge(AcquisitionFunction):
         ]
         self.previous_candidates = np.array(x_max)
         idx = self._sample_idx_from_softmax_gains(random_state=random_state)
-        if not target_space._allow_duplicate_points and x_max[idx] in target_space:
+
+        def is_duplicate(x: NDArray[Float]) -> bool:
+            # Registration can use the raw array or the parameters returned by
+            # suggest(), which round integers and select a single category.
+            if x in target_space:
+                return True
+            return target_space.params_to_array(target_space.array_to_params(x)) in target_space
+
+        if not target_space._allow_duplicate_points and is_duplicate(x_max[idx]):
             # If every candidate is a duplicate, keep the original choice.
             # Avoiding duplicates then requires generating new candidates, which
             # is outside GPHedge's candidate-selection responsibility.
-            non_duplicate_idx = [idx for idx, x in enumerate(x_max) if x not in target_space]
+            non_duplicate_idx = [i for i, x in enumerate(x_max) if not is_duplicate(x)]
             if len(non_duplicate_idx) > 0:
                 cumsum_softmax_g = np.cumsum(softmax(self.gains[non_duplicate_idx]))
                 r = random_state.rand()
