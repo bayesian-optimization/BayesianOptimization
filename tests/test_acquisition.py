@@ -441,6 +441,39 @@ def test_gphedge_skips_duplicate_candidate_when_unique_candidate_exists(gp, targ
     np.testing.assert_array_equal(suggestion, unique)
 
 
+@pytest.mark.parametrize(
+    ("bounds", "registered", "duplicate", "unique", "expected"),
+    [((0, 5, int), 2, [2.3], [3.2], 3), (("a", "b"), "a", [0.8, 0.2], [0.3, 0.7], "b")],
+)
+def test_gphedge_skips_duplicates_after_parameter_conversion(
+    bounds, registered, duplicate, unique, expected, random_state
+):
+    acq = GPHedge(base_acquisitions=[FixedSuggestion(duplicate), FixedSuggestion(unique)])
+    acq.gains = np.array([100.0, 0.0])
+    with pytest.warns(UserWarning, match="Non-float parameters are experimental"):
+        optimizer = BayesianOptimization(
+            f=None, pbounds={"x": bounds}, acquisition_function=acq, random_state=random_state, verbose=0
+        )
+    optimizer.register(params={"x": registered}, target=1.0)
+
+    assert optimizer.suggest() == {"x": expected}
+
+
+@pytest.mark.parametrize(("third", "expected"), [(3.0, 3), (2.1, 1)])
+def test_gphedge_with_mixed_registrations(third, expected, random_state):
+    # If the third candidate also repeats an observation, keep the original choice.
+    acq = GPHedge(base_acquisitions=[FixedSuggestion([x]) for x in (1.1, 2.4, third)])
+    acq.gains = np.array([200.0, 100.0, 0.0])
+    with pytest.warns(UserWarning, match="Non-float parameters are experimental"):
+        optimizer = BayesianOptimization(
+            f=None, pbounds={"x": (0, 5, int)}, acquisition_function=acq, random_state=random_state, verbose=0
+        )
+    optimizer.register(params={"x": 1}, target=1.0)
+    optimizer.register(params=np.array([2.3]), target=2.0)
+
+    assert optimizer.suggest() == {"x": expected}
+
+
 def test_gphedge_integration(gp, target_space, random_state):
     base_acq1 = acquisition.UpperConfidenceBound()
     base_acq2 = acquisition.ProbabilityOfImprovement(xi=0.01)

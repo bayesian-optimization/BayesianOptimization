@@ -39,6 +39,7 @@ from bayes_opt.exception import (
     NoValidPointRegisteredError,
     TargetSpaceEmptyError,
 )
+from bayes_opt.parameter import FloatParameter
 from bayes_opt.target_space import TargetSpace
 from bayes_opt.util import ensure_rng
 
@@ -1259,6 +1260,33 @@ class GPHedge(AcquisitionFunction):
         self.gains += rewards
         self.previous_candidates = None
 
+    @staticmethod
+    def _non_duplicate_indices(candidates: Sequence[NDArray[Float]], target_space: TargetSpace) -> list[int]:
+        """Find candidates that would evaluate to a new parameter combination."""
+        # Plain floats have an exact lookup. Custom parameters may transform even continuous values.
+        if all(type(p) is FloatParameter for p in target_space.params_config.values()):
+            return [i for i, x in enumerate(candidates) if x not in target_space]
+
+        def canonical(x: NDArray[Float]) -> NDArray[Float]:
+            return target_space.params_to_array(target_space.array_to_params(x))
+
+        pending = {}
+        for i, x in enumerate(candidates):
+            if x in target_space:
+                continue
+            point = canonical(x)
+            if point not in target_space:
+                pending[i] = tuple(point)
+
+        # History can contain unrounded integers or non-one-hot categories too.
+        # Keep one entry per acquisition so equal candidates retain their weights.
+        unused = set(pending.values())
+        for point in target_space.params:
+            if not unused:
+                break
+            unused.discard(tuple(canonical(point)))
+        return [i for i, point in pending.items() if point in unused]
+
     def suggest(
         self,
         gp: GaussianProcessRegressor,
@@ -1326,12 +1354,11 @@ class GPHedge(AcquisitionFunction):
         ]
         self.previous_candidates = np.array(x_max)
         idx = self._sample_idx_from_softmax_gains(random_state=random_state)
-        if not target_space._allow_duplicate_points and x_max[idx] in target_space:
-            # If every candidate is a duplicate, keep the original choice.
-            # Avoiding duplicates then requires generating new candidates, which
-            # is outside GPHedge's candidate-selection responsibility.
-            non_duplicate_idx = [idx for idx, x in enumerate(x_max) if x not in target_space]
-            if len(non_duplicate_idx) > 0:
+
+        if not target_space._allow_duplicate_points and self.n_acq > 1:
+            non_duplicate_idx = self._non_duplicate_indices(x_max, target_space)
+            # Keep the original choice when all candidates repeat previous evaluations.
+            if non_duplicate_idx and idx not in non_duplicate_idx:
                 cumsum_softmax_g = np.cumsum(softmax(self.gains[non_duplicate_idx]))
                 r = random_state.rand()
                 idx = non_duplicate_idx[np.argmax(r <= cumsum_softmax_g)]
