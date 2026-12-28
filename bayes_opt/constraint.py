@@ -192,33 +192,27 @@ class ConstraintModel:
         X_shape = X.shape
         X = X.reshape((-1, self._model[0].n_features_in_))
 
-        result: NDArray[Float]
-        y_mean: NDArray[Float]
-        y_std: NDArray[Float]
-        p_lower: NDArray[Float]
-        p_upper: NDArray[Float]
-        if len(self._model) == 1:
-            y_mean, y_std = self._model[0].predict(X, return_std=True)
-
-            p_lower = (
-                norm(loc=y_mean, scale=y_std).cdf(self._lb[0]) if self._lb[0] != -np.inf else np.array([0])
-            )
-            p_upper = (
-                norm(loc=y_mean, scale=y_std).cdf(self._ub[0]) if self._ub[0] != np.inf else np.array([1])
-            )
-            result = p_upper - p_lower
-            return result.reshape(X_shape[:-1])
-
         result = np.ones(X.shape[0])
         for j, gp in enumerate(self._model):
             y_mean, y_std = gp.predict(X, return_std=True)
-            p_lower = (
-                norm(loc=y_mean, scale=y_std).cdf(self._lb[j]) if self._lb[j] != -np.inf else np.array([0])
-            )
-            p_upper = (
-                norm(loc=y_mean, scale=y_std).cdf(self._ub[j]) if self._ub[j] != np.inf else np.array([1])
-            )
-            result = result * (p_upper - p_lower)
+            # Older scikit-learn returns a column mean for column-shaped Y.
+            y_mean = y_mean.reshape(X.shape[0])
+            y_std = y_std.reshape(X.shape[0])
+            lb, ub = self._lb[j], self._ub[j]
+            # An unbounded constraint is satisfied at every candidate point.
+            if lb == -np.inf and ub == np.inf:
+                continue
+            # A zero-variance posterior is deterministic, not a normal
+            # distribution with scale zero. Preserve inclusive bounds.
+            deterministic = y_std == 0
+            has_deterministic = np.any(deterministic)
+            scale = np.where(deterministic, 1.0, y_std) if has_deterministic else y_std
+            lower = norm(loc=y_mean, scale=scale).cdf(lb) if lb != -np.inf else 0.0
+            upper = norm(loc=y_mean, scale=scale).cdf(ub) if ub != np.inf else 1.0
+            probability = upper - lower
+            if has_deterministic:
+                probability = np.where(deterministic, (lb <= y_mean) & (y_mean <= ub), probability)
+            result = result * probability
         return result.reshape(X_shape[:-1])
 
     def approx(self, X: NDArray[Float]) -> NDArray[Float]:
