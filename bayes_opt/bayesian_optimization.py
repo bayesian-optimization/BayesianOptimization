@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from bayes_opt.acquisition import AcquisitionFunction
     from bayes_opt.constraint import ConstraintModel
     from bayes_opt.parameter import BoundsMapping, ParamsType
+    from bayes_opt.termination import TerminationCriteria
 
     Float = np.floating[Any]
 
@@ -95,6 +96,7 @@ class BayesianOptimization:
         self._random_state = ensure_rng(random_state)
         self._allow_duplicate_points = allow_duplicate_points
         self._queue: deque[ParamsType] = deque()
+        self._termination_reason: str | None = None
 
         if acquisition_function is None:
             if constraint is None:
@@ -171,6 +173,15 @@ class BayesianOptimization:
         See `TargetSpace.res` for more information.
         """
         return self._space.res()
+
+    @property
+    def termination_reason(self) -> str | None:
+        """Return why the last call of `maximize` stopped early.
+
+        This is None if all iterations were run, even if the last one met a criterion.
+        Use `max` to check if a target value was reached.
+        """
+        return self._termination_reason
 
     def predict(
         self,
@@ -344,7 +355,9 @@ class BayesianOptimization:
 
         self._queue.extend(self.random_sample(init_points))
 
-    def maximize(self, init_points: int = 5, n_iter: int = 25) -> None:
+    def maximize(
+        self, init_points: int = 5, n_iter: int = 25, termination_criteria: TerminationCriteria | None = None
+    ) -> None:
         r"""
         Maximize the given function over the target space.
 
@@ -356,6 +369,11 @@ class BayesianOptimization:
         n_iter: int, optional(default=25)
             Number of iterations where the method attempts to find the maximum
             value.
+
+        termination_criteria: TerminationCriteria, optional(default=None)
+            Criteria to stop before `n_iter` is reached. They are checked before
+            each iteration, so the initial points and all points in the queue
+            are always evaluated. See `termination_reason` for the outcome.
 
         Warning
         -------
@@ -372,8 +390,17 @@ class BayesianOptimization:
         # Prime the queue with random points
         self._prime_queue(init_points)
 
+        self._termination_reason = None
+        best_targets: list[float] = []
+
         iteration = 0
         while self._queue or iteration < n_iter:
+            if termination_criteria is not None and not self._queue:
+                target = self._space._target_max()
+                best_targets.append(float("-inf") if target is None else float(target))
+                self._termination_reason = termination_criteria.get_reason(best_targets)
+                if self._termination_reason is not None:
+                    break
             try:
                 x_probe = self._queue.popleft()
             except IndexError:
@@ -388,6 +415,8 @@ class BayesianOptimization:
 
         # Log optimization end
         self.logger.log_optimization_end()
+        if self._termination_reason is not None:
+            self.logger.log_termination(self._termination_reason)
 
     def set_bounds(self, new_bounds: BoundsMapping) -> None:
         """Modify the bounds of the search space.

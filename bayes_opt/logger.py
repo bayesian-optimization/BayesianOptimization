@@ -291,3 +291,14 @@ class ScreenLogger:
         if self._verbose and self._header_length is not None:
             line = "=" * self._header_length + "\n"
             print(line, end="")
+
+    def log_termination(self, reason: str) -> None:
+        """Log that the optimization process stopped early.
+
+        Parameters
+        ----------
+        reason : str
+            Why the optimization process stopped.
+        """
+        if self._verbose:
+            print(f"Stopped early: {reason}.")
