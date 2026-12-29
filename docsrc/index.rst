@@ -26,6 +26,7 @@
    reference/acquisition
    reference/constraint
    reference/domain_reduction
+   reference/termination
    reference/target_space
    reference/parameter
    reference/exception
