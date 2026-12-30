@@ -98,6 +98,8 @@ There are many parameters you can pass to maximize, nonetheless, the most import
 optimizer.maximize(init_points=2, n_iter=3)
 ```
 
+Example output (the exact points can vary across versions):
+
     |   iter    |  target   |     x     |     y     |
     -------------------------------------------------
     |  1        | -7.135    |  2.834    |  1.322    |
@@ -113,27 +115,32 @@ The best combination of parameters and target value found can be accessed via th
 
 ```python
 print(optimizer.max)
->>> {'target': -4.441293113411222, 'params': {'y': -0.005822117636089974, 'x': 2.104665051994087}}
+```
+
+```text
+{'target': -4.441293113411222, 'params': {'y': -0.005822117636089974, 'x': 2.104665051994087}}
 ```
 
 
-While the list of all parameters probed and their corresponding target values is available via the property `optimizer.res`.
+The list of all parameters probed and their corresponding target values is available via the property `optimizer.res`.
 
 
 ```python
 for i, res in enumerate(optimizer.res):
     print("Iteration {}: \n\t{}".format(i, res))
+```
 
->>> Iteration 0:
->>>     {'target': -7.135455292718879, 'params': {'y': 1.3219469606529488, 'x': 2.8340440094051482}}
->>> Iteration 1:
->>>     {'target': -7.779531005607566, 'params': {'y': -1.1860045642089614, 'x': 2.0002287496346898}}
->>> Iteration 2:
->>>     {'target': -19.0, 'params': {'y': 3.0, 'x': 4.0}}
->>> Iteration 3:
->>>     {'target': -16.29839645063864, 'params': {'y': -2.412527795983739, 'x': 2.3776144540856503}}
->>> Iteration 4:
->>>     {'target': -4.441293113411222, 'params': {'y': -0.005822117636089974, 'x': 2.104665051994087}}
+```text
+Iteration 0:
+    {'target': -7.135455292718879, 'params': {'y': 1.3219469606529488, 'x': 2.8340440094051482}}
+Iteration 1:
+    {'target': -7.779531005607566, 'params': {'y': -1.1860045642089614, 'x': 2.0002287496346898}}
+Iteration 2:
+    {'target': -19.0, 'params': {'y': 3.0, 'x': 4.0}}
+Iteration 3:
+    {'target': -16.29839645063864, 'params': {'y': -2.412527795983739, 'x': 2.3776144540856503}}
+Iteration 4:
+    {'target': -4.441293113411222, 'params': {'y': -0.005822117636089974, 'x': 2.104665051994087}}
 ```
 
 
