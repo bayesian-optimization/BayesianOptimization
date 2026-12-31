@@ -123,6 +123,24 @@ def test_register_with_constraint():
         space.register(params={"p1": 0.2, "p2": 2}, target=2.2)
 
 
+def test_vector_constraints_are_isolated_from_callers() -> None:
+    constraint = NonlinearConstraint(lambda p1, p2: np.array([p1, p2]), [-5, -5], [5, 5])
+    space = TargetSpace(target_func, PBOUNDS, constraint=constraint)
+    params = {"p1": 1, "p2": 2}
+    values = np.array([1.0, 2.0])
+    space.register(params, target=3, constraint_value=values)
+    values[0] = 10
+
+    _, cached = space.probe(params)
+    np.testing.assert_array_equal(cached, [1, 2])
+    cached[1] = 10
+    np.testing.assert_array_equal(space.probe(params)[1], [1, 2])
+
+    space.res()[0]["constraint"][0] = 10
+    np.testing.assert_array_equal(space.constraint_values, [[1, 2]])
+    assert space.max()["target"] == 3
+
+
 def test_register_point_beyond_bounds():
     PBOUNDS = {"p1": (0, 1), "p2": (1, 10)}
     space = TargetSpace(target_func, PBOUNDS)
