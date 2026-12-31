@@ -506,7 +506,7 @@ class TargetSpace:
                 )
                 raise ValueError(msg)
             # Insert data into unique dictionary
-            cache_copy[_hashable(x.ravel())] = (target, constraint_value)
+            cache_copy[_hashable(x.ravel())] = (target, deepcopy(constraint_value))
             constraint_values_copy: NDArray[Float] = np.concatenate(
                 [self._constraint_values, [constraint_value]]
             )
@@ -546,7 +546,9 @@ class TargetSpace:
         """
         x = self._as_array(params)
         if x in self and not self._allow_duplicate_points:
-            return self._cache[_hashable(x.ravel())]
+            cached = self._cache[_hashable(x.ravel())]
+            # A vector constraint may be modified by the caller after probing.
+            return deepcopy(cached) if self._constraint is not None else cached
 
         dict_params = self.array_to_params(x)
         if self.target_func is None:
@@ -676,7 +678,7 @@ class TargetSpace:
         params = [self.array_to_params(p) for p in self.params]
 
         return [
-            {"target": target, "constraint": constraint_value, "params": param, "allowed": allowed}
+            {"target": target, "constraint": constraint_value.copy(), "params": param, "allowed": allowed}
             for target, constraint_value, param, allowed in zip(
                 self.target,
                 self._constraint_values,
