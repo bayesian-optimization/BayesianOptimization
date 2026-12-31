@@ -437,7 +437,7 @@ class BayesianOptimization:
             "constraint_values": constraint_values,
             "gp_params": {
                 "kernel": self._gp.kernel.get_params(),
-                "alpha": self._gp.alpha,
+                "alpha": np.asarray(self._gp.alpha).tolist(),
                 "normalize_y": self._gp.normalize_y,
                 "n_restarts_optimizer": self._gp.n_restarts_optimizer,
             },
@@ -494,6 +494,8 @@ class BayesianOptimization:
         # Re-construct the GP parameters
         gp_params = {k: v for k, v in state["gp_params"].items() if k != "kernel"}
         gp_params["kernel"] = kernel
+        if isinstance(gp_params.get("alpha"), list):
+            gp_params["alpha"] = np.asarray(gp_params["alpha"], dtype=np.float64)
 
         # Set the GP parameters
         self.set_gp_params(**gp_params)

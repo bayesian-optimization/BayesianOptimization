@@ -341,6 +341,24 @@ def test_duplicate_points():
     optimizer.register(params=next_point_to_probe, target=target)
 
 
+@pytest.mark.parametrize("alpha", [np.float32(0.1), np.array([0.001, 0.2])])
+def test_save_load_gp_alpha(tmp_path, alpha):
+    """Preserve scalar and per-observation noise when restoring the GP."""
+    optimizer = BayesianOptimization(f=None, pbounds={"x": (0, 1)}, random_state=4, verbose=0)
+    optimizer.register({"x": 0.0}, target=1.0)
+    optimizer.register({"x": 1.0}, target=3.0)
+    optimizer.set_gp_params(alpha=alpha, n_restarts_optimizer=0)
+    expected = optimizer.predict({"x": 1.0}, return_std=True)
+
+    state_path = tmp_path / "optimizer_state.json"
+    optimizer.save_state(state_path)
+    restored = BayesianOptimization(f=None, pbounds={"x": (0, 1)}, random_state=4, verbose=0)
+    restored.load_state(state_path)
+
+    np.testing.assert_array_equal(restored._gp.alpha, alpha)
+    np.testing.assert_allclose(restored.predict({"x": 1.0}, return_std=True, fit_gp=False), expected)
+
+
 def test_save_load_state(tmp_path):
     """Test saving and loading optimizer state."""
     # Initialize and run original optimizer
