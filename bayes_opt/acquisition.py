@@ -847,9 +847,7 @@ class ExpectedImprovement(AcquisitionFunction):
             raise ValueError(msg)
         a = mean - self.y_max - self.xi
         z = np.divide(a, std, out=np.zeros_like(a, dtype=float), where=std > 0)
-        return np.where(
-            std > 0, a * norm.cdf(z) + std * norm.pdf(z), np.maximum(a, 0)
-        )
+        return np.where(std > 0, a * norm.cdf(z) + std * norm.pdf(z), np.maximum(a, 0))
 
     def suggest(
         self,
