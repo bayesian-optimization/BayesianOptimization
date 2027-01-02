@@ -673,9 +673,7 @@ def test_custom_acquisition_without_set_params():
         acq.set_acquisition_params(params={})
 
 
-@pytest.mark.parametrize(
-    "acq_cls", [ExpectedImprovement, ProbabilityOfImprovement]
-)
+@pytest.mark.parametrize("acq_cls", [ExpectedImprovement, ProbabilityOfImprovement])
 def test_improvement_acquisition_zero_std(acq_cls):
     acq = acq_cls(xi=0.0)
     acq.y_max = 1.0
