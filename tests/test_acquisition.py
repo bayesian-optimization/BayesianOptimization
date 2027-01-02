@@ -671,3 +671,11 @@ def test_custom_acquisition_without_set_params():
         match="Custom AcquisitionFunction subclasses must implement their own set_acquisition_params method",
     ):
         acq.set_acquisition_params(params={})
+
+
+@pytest.mark.parametrize("acq_cls", [ExpectedImprovement, ProbabilityOfImprovement])
+def test_improvement_acquisition_zero_std(acq_cls):
+    acq = acq_cls(xi=0.0)
+    acq.y_max = 1.0
+    result = acq.base_acq(np.array([0.0, 1.0, 2.0]), np.zeros(3))
+    assert np.allclose(result, [0.0, 0.0, 1.0])

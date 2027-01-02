@@ -657,8 +657,9 @@ class ProbabilityOfImprovement(AcquisitionFunction):
                 "of suggest(), you must set y_max manually."
             )
             raise ValueError(msg)
-        z = (mean - self.y_max - self.xi) / std
-        return norm.cdf(z)
+        a = mean - self.y_max - self.xi
+        z = np.divide(a, std, out=np.zeros_like(a, dtype=float), where=std > 0)
+        return np.where(std > 0, norm.cdf(z), a > 0)
 
     def suggest(
         self,
@@ -845,8 +846,8 @@ class ExpectedImprovement(AcquisitionFunction):
             )
             raise ValueError(msg)
         a = mean - self.y_max - self.xi
-        z = a / std
-        return a * norm.cdf(z) + std * norm.pdf(z)
+        z = np.divide(a, std, out=np.zeros_like(a, dtype=float), where=std > 0)
+        return np.where(std > 0, a * norm.cdf(z) + std * norm.pdf(z), np.maximum(a, 0))
 
     def suggest(
         self,
